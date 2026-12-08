@@ -3,17 +3,26 @@
 // Single pass over the raw bytes with a 256-entry vowel table: no decoding,
 // no regex, no splitting, no per-line allocation. Lines end at LF (byte 10)
 // only; a trailing LF ends the last line without starting a new one, and a
-// final line without LF still counts.
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+// final line without LF still counts. CommonJS require and a direct
+// openSync/readSync into an unpooled buffer keep startup and read overhead low.
+const fs = require('node:fs');
 
 const inputDir = process.env.MAKEFUN_INPUT_DIR || '/input';
 const outputDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-const files = readdirSync(inputDir);
+const files = fs.readdirSync(inputDir);
 const inName = files.find((f) => f.endsWith('.in')) || files[0];
-const buf = readFileSync(inputDir + '/' + inName);
-const u = new Uint8Array(buf.buffer, buf.byteOffset, buf.length);
-const n = u.length;
+
+const fd = fs.openSync(inputDir + '/' + inName, 'r');
+const size = fs.fstatSync(fd).size;
+const buf = Buffer.allocUnsafeSlow(size);
+let n = 0;
+while (n < size) {
+  const r = fs.readSync(fd, buf, n, size - n, n);
+  if (r === 0) break;
+  n += r;
+}
+fs.closeSync(fd);
 
 const T = new Uint8Array(256);
 T[97] = 1; T[101] = 1; T[105] = 1; T[111] = 1; T[117] = 1;
@@ -24,7 +33,7 @@ let free = 0;
 let has = 0;
 let last = 10;
 for (let i = 0; i < n; i++) {
-  const b = u[i];
+  const b = buf[i];
   const v = T[b];
   vowels += v;
   has |= v;
@@ -34,8 +43,7 @@ for (let i = 0; i < n; i++) {
     has = 0;
   }
 }
-// A final line with no LF still counts; empty input (last stays 10) has none.
 if (last !== 10) free += 1 - has;
 
 const outName = inName.endsWith('.in') ? inName.slice(0, -3) + '.out' : inName + '.out';
-writeFileSync(outputDir + '/' + outName, vowels + '\n' + free + '\n');
+fs.writeFileSync(outputDir + '/' + outName, vowels + '\n' + free + '\n');
