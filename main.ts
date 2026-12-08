@@ -18,8 +18,11 @@ const fs = require('node:fs');
 const inputDir = process.env.MAKEFUN_INPUT_DIR || '/input';
 const outputDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-const files = fs.readdirSync(inputDir);
-const inName = files.find((f) => f.endsWith('.in')) || files[0];
+const entries = fs.readdirSync(inputDir, { withFileTypes: true });
+const pick = entries.find((e) => e.isFile() && e.name.endsWith('.in'))
+  || entries.find((e) => e.name.endsWith('.in'))
+  || entries[0];
+const inName = pick.name;
 
 const fd = fs.openSync(inputDir + '/' + inName, 'r');
 const size = fs.fstatSync(fd).size;
@@ -110,4 +113,5 @@ for (let i = words << 2; i < n; i++) {
 if (n > 0 && buf[n - 1] !== 10 && has === 0) free++;
 
 const outName = inName.endsWith('.in') ? inName.slice(0, -3) + '.out' : inName + '.out';
+fs.mkdirSync(outputDir, { recursive: true });
 fs.writeFileSync(outputDir + '/' + outName, vowels + '\n' + free + '\n');
